@@ -1,0 +1,34 @@
+# Build directories
+/build/
+/build-*/
+
+# Distribution packages and staging
+/dist/
+
+# Runtime/generated local data
+/runtime-data/
+
+# Local editor and IDE files
+/.idea/
+/.vs/
+/.vscode/
+*.user
+*.suo
+*.userprefs
+
+# CMake and test artifacts
+CMakeUserPresets.json
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+
+# OS metadata
+.DS_Store
+Thumbs.db

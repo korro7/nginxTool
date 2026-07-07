@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="icons/app_icon.ico">icons/app_icon.ico</file>
+        <file alias="icons/app_icon.png">icons/app_icon.png</file>
+        <file alias="styles/theme_dark.qss">styles/theme_dark.qss</file>
+        <file alias="templates/site_default.conf.tpl">templates/site_default.conf.tpl</file>
+        <file alias="templates/upstream_default.conf.tpl">templates/upstream_default.conf.tpl</file>
+        <file alias="translations/nginx-tool_zh_CN.ts">translations/nginx-tool_zh_CN.ts</file>
+        <file alias="translations/nginx-tool_en_US.ts">translations/nginx-tool_en_US.ts</file>
+    </qresource>
+</RCC>
