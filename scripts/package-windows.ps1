@@ -1,7 +1,9 @@
 param(
     [string]$BuildDir = "build-release-win",
     [string]$PackageDir = "dist\windows",
-    [string]$QtRoot = "C:\Qt\Qt5.12.0\5.12.0\msvc2017_64",
+    [string]$PackageName = "nginx-tools-windows-x64",
+    [string]$QtRoot = "",
+    [string]$VcVars = "",
     [string]$Generator = "NMake Makefiles",
     [switch]$SkipTests
 )
@@ -12,31 +14,97 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $buildPath = Join-Path $repoRoot $BuildDir
 $packagePath = Join-Path $repoRoot $PackageDir
 $stagePath = Join-Path $packagePath "nginx-tools"
-$zipPath = Join-Path $packagePath "nginx-tools-windows-x64.zip"
+$zipPath = Join-Path $packagePath ($PackageName + ".zip")
+$appOutputDir = Join-Path $buildPath "src\app"
+
+function Resolve-QtRoot {
+    param([string]$PreferredRoot)
+
+    $candidates = @()
+    if ($PreferredRoot) { $candidates += $PreferredRoot }
+    if ($env:QT_ROOT) { $candidates += $env:QT_ROOT }
+
+    if ($env:Qt5_DIR) {
+        $qtDir = $env:Qt5_DIR
+        $candidates += (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $qtDir)))
+    }
+
+    $candidates += @(
+        "C:\Qt\Qt5.12.0\5.12.0\msvc2017_64",
+        "C:\Qt\5.15.2\msvc2019_64"
+    )
+
+    foreach ($root in $candidates | Select-Object -Unique) {
+        if (!$root) { continue }
+        $windeployqtPath = Join-Path $root "bin\windeployqt.exe"
+        $qtCmakePath = Join-Path $root "lib\cmake\Qt5"
+        if ((Test-Path $windeployqtPath) -and (Test-Path $qtCmakePath)) {
+            return (Resolve-Path $root).Path
+        }
+    }
+
+    throw "Missing Qt runtime. Set -QtRoot or env:QT_ROOT to a Qt desktop installation."
+}
+
+function Resolve-VcVars {
+    param([string]$PreferredPath)
+
+    $candidates = @()
+    if ($PreferredPath) { $candidates += $PreferredPath }
+    if ($env:VCVARS64) { $candidates += $env:VCVARS64 }
+
+    $candidates += @(
+        "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat",
+        "C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
+        "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
+        "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+    )
+
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $installPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($LASTEXITCODE -eq 0 -and $installPath) {
+            $candidates = @((Join-Path $installPath "VC\Auxiliary\Build\vcvars64.bat")) + $candidates
+        }
+    }
+
+    foreach ($candidate in $candidates | Select-Object -Unique) {
+        if ($candidate -and (Test-Path $candidate)) {
+            return (Resolve-Path $candidate).Path
+        }
+    }
+
+    throw "Missing vcvars64.bat. Set -VcVars or env:VCVARS64 to a valid Visual Studio toolchain path."
+}
+
+function Resolve-MsvcRuntimeDir {
+    param([string]$VcVarsPath)
+
+    $installRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $VcVarsPath))
+    $redistRoot = Join-Path $installRoot "Redist\MSVC"
+    if (!(Test-Path $redistRoot)) {
+        throw "Missing MSVC runtime directory under $redistRoot"
+    }
+
+    $runtimeDir = Get-ChildItem $redistRoot -Directory -ErrorAction Stop |
+        Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
+        Where-Object { Test-Path $_ } |
+        Select-Object -First 1
+
+    if (-not $runtimeDir) {
+        throw "Missing x64 MSVC CRT under $redistRoot"
+    }
+
+    return $runtimeDir
+}
+
+$QtRoot = Resolve-QtRoot -PreferredRoot $QtRoot
 $qtBin = Join-Path $QtRoot "bin"
 $qtCmake = Join-Path $QtRoot "lib\cmake\Qt5"
 $windeployqt = Join-Path $qtBin "windeployqt.exe"
-$vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
-$appOutputDir = Join-Path $buildPath "src\app"
-$msvcRedistRoot = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Redist\MSVC"
-
-if (!(Test-Path $vcvars)) {
-    throw "Missing vcvars64.bat: $vcvars"
-}
-
-if (!(Test-Path $windeployqt)) {
-    throw "Missing windeployqt.exe: $windeployqt"
-}
-
-$msvcRuntimeDir = Get-ChildItem $msvcRedistRoot -Directory -ErrorAction Stop |
-    Sort-Object Name -Descending |
-    ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
-    Where-Object { Test-Path $_ } |
-    Select-Object -First 1
-
-if (-not $msvcRuntimeDir) {
-    throw "Missing MSVC runtime directory under $msvcRedistRoot"
-}
+$vcvars = Resolve-VcVars -PreferredPath $VcVars
+$msvcRuntimeDir = Resolve-MsvcRuntimeDir -VcVarsPath $vcvars
 
 New-Item -ItemType Directory -Force -Path $packagePath | Out-Null
 if (Test-Path $stagePath) {

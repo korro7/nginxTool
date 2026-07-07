@@ -17,6 +17,17 @@ This project can produce native runnable bundles for each target platform. There
 
 This avoids "missing dependency" failures caused by Qt platform plugins or missing Qt shared libraries.
 
+## GitHub Release
+
+If you want to publish release bundles to GitHub Releases, see:
+
+- `docs/GITHUB_RELEASE.md`
+
+That document covers both:
+
+- publishing already-built local packages
+- pushing a version tag and letting GitHub Actions build and publish the release automatically
+
 ## Windows
 
 Requirements:
